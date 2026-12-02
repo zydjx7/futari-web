@@ -10,7 +10,7 @@ import { createPaper } from "../src/modules/rabbit/scenes/paper.client.js";
 import { Puppet, poseCels, readMasks, maskAt, washingBeat } from "../src/modules/rabbit/motion.client.js";
 import { GroomPaint, groomDuration, rubbingHands, rubProgress } from "../src/modules/rabbit/groom.client.js";
 
-import { willowShape, willowRestAngle, snackTask, furnitureTask } from "../src/modules/rabbit/stationery.client.js";
+import { willowShape, willowRestAngle, snackTask, furnitureTask, placementVisits } from "../src/modules/rabbit/stationery.client.js";
 
 // The Worker serves browser modules under extension-mapped URLs.
 const text = await readFile(new URL("../src/modules/rabbit/movement.client.js", import.meta.url), "utf8");
@@ -949,4 +949,39 @@ test("刨地每秒交替十余次，两套动作都有可中断的独立原画",
   assert.deepEqual(furnitureTask("lacebed",0,()=>0),{key:"dig",follow:"loaf"});
   assert.equal(furnitureTask("cage",2),"nibble");
   assert.deepEqual(furnitureTask("tent",2),{key:"dig",follow:"loaf"});
+});
+
+test("姜饼概率边界、吃完再跳、两次蹭下巴与原地落爪", t => {
+  const life = world(t);
+  for (const [food,cut] of [["gingerbread",.75],["apple",.35],["strawberry",.35]]) {
+    assert.equal(snackTask(food,()=>cut-.0001).follow,"binky");
+    assert.notEqual(snackTask(food,()=>cut).follow,"binky");
+  }
+  life.issue(snackTask("gingerbread",()=>0));
+  const seen = new Set();
+  for (let i=0;i<500;i++) { seen.add(life.state.kind); life.update(.01); }
+  assert.ok([...seen].indexOf("eat") < [...seen].indexOf("binky"));
+  life.stay(); life.face={view:"side",dir:-1};
+  const ground=[life.x,life.y]; life.issue({key:"binky"});
+  life.update(.58);
+  assert.ok(life.pose().height>.41);
+  assert.equal(poseCels(life.face,life.pose())[0],"hopAir");
+  life.update(.67); assert.deepEqual([life.x,life.y],ground);
+  life.stay(); life.issue({key:"chin"}); assert.equal(life.state.duration,1.55);
+  life.update(.54); assert.ok(life.pose().push>.9);
+  life.update(.25); assert.equal(life.pose().push,0);
+  life.update(.26); assert.ok(life.pose().push>.9);
+});
+
+test("摆件首访等候布景，重穿、刷新和再次摆放不会重复标记", () => {
+  const visits=placementVisits(), tree={name:"xmastree"}, book={name:"openbook"};
+  visits.update(["scarf","bed"]);
+  assert.equal(visits.take([{name:"bed"}]),undefined);
+  visits.update(["bed","xmastree","openbook","glasses"]);
+  assert.equal(visits.take([]),undefined);
+  assert.equal(visits.take([book]),book);
+  assert.equal(visits.take([tree]),tree);
+  visits.update([]);
+  visits.update(["openbook","xmastree","headapple"]);
+  assert.equal(visits.take([tree,book,{name:"headapple"}]),undefined);
 });

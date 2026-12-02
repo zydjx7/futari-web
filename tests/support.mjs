@@ -3,19 +3,21 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { createTestHarness, unstable_splitSqlQuery as splitSQL } from "wrangler";
+import { seedRabbitArt } from "../scripts/upload-rabbit-art.mjs";
 
 export const secrets = Object.fromEntries(["PASSCODE_HER", "PASSCODE_ADMIN", "SESSION_SECRET"].map(
   name => [name, randomBytes(name==="SESSION_SECRET"?32:6).toString("base64url")]
 ));
-const app = createTestHarness({ workers: [{ configPath: "./wrangler.jsonc", secrets }] });
+const app = createTestHarness({ workers: [{ configPath: "./wrangler.jsonc", env: "production", secrets }] });
 export const origin = "https://notes.test";
 export let db, files;
 
-export async function setup({ beforeMigration } = {}) {
+export async function setup({ beforeMigration, rabbitArt = false } = {}) {
   const { url } = await app.listen();
   const env = await app.getWorker().getEnv();
   db = env.DB;
   files = env.FILES;
+  if (rabbitArt) await seedRabbitArt(files);
   for (const file of (await readdir("migrations")).filter(name => name.endsWith(".sql")).sort()) {
     if (beforeMigration) await beforeMigration(file, db);
     const sql = await readFile("migrations/" + file, "utf8");

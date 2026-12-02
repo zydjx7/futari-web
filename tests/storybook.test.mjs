@@ -23,6 +23,7 @@ const adjust = (delta, note = "") =>
 
 before(async () => {
   await setup({
+    rabbitArt: true,
     async beforeMigration(file, old) {
       if (file.startsWith("0007"))
         await old.prepare("INSERT INTO rabbit_inventory(item,quantity) VALUES('bed',1)").run();

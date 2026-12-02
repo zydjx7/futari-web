@@ -44,7 +44,7 @@ const list = async (query = "", member = her) => (await get("/api/album" + query
 const modify = (s, action, data, member = her) =>
   send("/api/album/" + s.id + "/" + action, new URLSearchParams(data), member);
 before(async () => {
-  await setup();
+  await setup({ rabbitArt: true });
   her = await signIn(secrets.PASSCODE_HER);
   second = await signIn(secrets.PASSCODE_HER);
   admin = await signIn(secrets.PASSCODE_ADMIN);
@@ -116,7 +116,7 @@ test("相纸标题跨设备同步，同时改字检测版本，删除不被旧�
   assert.equal(await files.head("rabbit-photos/" + s.id + ".png"), null);
 });
 test("自然动作共用私有相纸、两人的收集墙与各动作筛选", async () => {
-  for (const pose of ["sniff", "stand", "groom", "groom2", "dig", "loaf", "sploot", "stretch", "flop", "nudge", "alert", "tilt"]) {
+  for (const pose of ["binky","sniff", "stand", "groom", "groom2", "dig", "loaf", "sploot", "stretch", "flop", "nudge", "alert", "tilt"]) {
     const photo = shot({ pose, scene: "paper" });
     assert.equal((await upload(photo)).status, 200, pose);
     const gallery = await list("?moment=" + pose, admin);

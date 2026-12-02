@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { load } from "cheerio";
-import { db, origin, request, setup, signIn, secrets } from "./support.mjs";
+import { db, files, origin, request, setup, signIn, secrets } from "./support.mjs";
 import { shop, rewards } from "../src/modules/wallet/config.js";
 
 let her, second, admin, migrated;
@@ -25,6 +25,7 @@ const fund = (amount) =>
 
 before(async () => {
   await setup({
+    rabbitArt: true,
     async beforeMigration(file, old) {
       if (!file.startsWith("0006_")) return;
       await old.batch([
@@ -98,6 +99,38 @@ test("四栏仅在她的导航保留兔耳入口，私有画稿与定稿 atlas �
   }
   assert.deepEqual((await home()).inventory, {});
   assert.ok(!Object.hasOwn(await home(), "visitor_slot"));
+});
+
+test("新图集从 R2 读取，GET 与 HEAD 先鉴权再校验版本，缺失返回 404", async () => {
+  const filename = "圣诞 future-atlas.webp";
+  const key = "rabbit/art/" + filename;
+  const url = "/app/rabbit/art/" + encodeURIComponent(filename);
+  const bytes = await readFile("src/modules/rabbit/art/goods.webp");
+  const { httpEtag } = await files.put(key, bytes);
+  const hit = await get(url);
+  assert.equal(hit.status, 200);
+  assert.equal(hit.headers.get("ETag"), httpEtag);
+  assert.equal(hit.headers.get("Content-Type"), "image/webp");
+  assert.equal(hit.headers.get("Cache-Control"), "private, no-cache");
+  assert.deepEqual(Buffer.from(await hit.arrayBuffer()), bytes);
+  for (const method of ["HEAD", "GET"]) {
+    const check = (member, tag) => request(url, { method, headers: { ...member, "If-None-Match": tag } });
+    const cached = await check(her, 'W/' + httpEtag);
+    assert.equal(cached.status, 304);
+    assert.equal(await cached.text(), "");
+    assert.equal(cached.headers.get("ETag"), httpEtag);
+    const stale = await check(her, '"old"');
+    assert.equal(stale.status, 200);
+    assert.equal(stale.headers.get("Content-Length"), String(bytes.length));
+    if (method === "HEAD") assert.equal(await stale.text(), "");
+    assert.equal((await check(admin, httpEtag)).status, 403);
+    assert.equal((await check({}, httpEtag)).status, 401);
+  }
+  assert.equal((await get("/api/files/" + encodeURIComponent(key), admin)).status, 404);
+  assert.equal((await get("/app/album/future-atlas.webp", admin)).status, 404);
+  assert.equal((await get("/app/album/paper.webp", admin)).status, 200);
+  await files.delete(key);
+  assert.equal((await get(url, { ...her, "If-None-Match": "*" })).status, 404);
 });
 
 test("扣钱与入包一次完成，重试、换设备、余额不足都不多扣", async () => {
@@ -209,4 +242,31 @@ test("每日摸头与久别回礼去重，读取状态不会改来访时间", as
     account.entries.reduce((sum, e) => sum + e.delta, 0),
     account.balance
   );
+});
+
+test("冬日商品、叠穿互斥和两个本地图集的 R2 内容", async () => {
+  const expected = {xmastree:34,giftbox:20,rockinghorse:26,openbook:18,gingerbread:7,
+    collar:18,scarf:16,headapple:12,kiwitag:10,glasses:18,clover:12};
+  await fund(500);
+  const catalog = (await home()).shop;
+  for (const [id,price] of Object.entries(expected)) {
+    assert.equal(catalog[id].price,price);
+    assert.equal((await order("buy",id)).status,200);
+  }
+  assert.equal((await order("feed","gingerbread")).status,200);
+  assert.equal((await home()).satiety,59);
+  await order("buy","bunnyhoodie");
+  for (const [item, worn] of [["glasses",["glasses"]],["scarf",["glasses","scarf"]],
+    ["headapple",["glasses","scarf","headapple"]],["collar",["glasses","headapple","collar"]],
+    ["bunnyhoodie",["glasses","bunnyhoodie"]],["clover",["glasses","clover"]],
+    ["kiwitag",["glasses","kiwitag"]]]) {
+    assert.equal((await post("place",{item})).status,204);
+    assert.deepEqual((await home()).placed.sort(),worn.sort());
+  }
+  for (const name of ["accessories","goods"]) {
+    const file = name+".webp", expected = await readFile("src/modules/rabbit/art/"+file);
+    const response = await get("/app/rabbit/art/"+file);
+    assert.equal(response.status,200);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),expected);
+  }
 });

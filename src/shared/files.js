@@ -9,7 +9,7 @@ export async function privateFile(request, bucket, encodedKey, role) {
   } catch {
     return plain("文件名无效", 400);
   }
-  if (!key || key.startsWith("rabbit-photos/") || key.length > 1024 || /[\\\u0000-\u001f\u007f]/.test(key)
+  if (!key || key.startsWith("rabbit-photos/") || key.startsWith("rabbit/art/") || key.length > 1024 || /[\\\u0000-\u001f\u007f]/.test(key)
     || key.split("/").some(part => !part || part === "." || part === "..")) {
     return plain("找不到文件", 404);
   }

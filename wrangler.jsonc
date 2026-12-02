@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "private-notes-local",
+  "build": { "command": "node scripts/upload-rabbit-art.mjs --local", "watch_dir": "src" },
   "main": "src/index.js",
   "compatibility_date": "2026-11-18",
   "workers_dev": false,
@@ -18,6 +19,7 @@
   "env": {
     "production": {
       "name": "private-notes",
+      "build": {},
       "account_id": "dbc5da6a121c0d4cf70a752b6b638259",
       "workers_dev": true,
       "preview_urls": false,
@@ -32,7 +34,6 @@
     }
   },
   "rules": [
-    { "type": "Text", "globs": ["**/*.css", "**/*.client.js"], "fallthrough": true },
-    { "type": "Data", "globs": ["**/*.webp"], "fallthrough": true }
+    { "type": "Text", "globs": ["**/*.css", "**/*.client.js"], "fallthrough": true }
   ]
 }

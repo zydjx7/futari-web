@@ -27,6 +27,7 @@ async function openPage(browser, path, passcode) {
 
 before(async () => {
   base = await setup({
+    rabbitArt: true,
     async beforeMigration(file, old) {
       if (file === "0012_rabbit_name.sql") {
         await old.prepare("UPDATE rabbit_home SET satiety=61 WHERE owner='her'").run();

@@ -1,5 +1,7 @@
 # FUTARI
 
+桌宠壳 **0.2.12** 配套签名热更新 **2026.12.02.2**。已有 0.2.8–0.2.11 可在云端模式检查更新。本机模式支持从 GitHub 检查更新的起点是 macOS 0.2.9、Windows 0.2.11。升级安装包可使用原生四槽位本地穿戴、Binky 拍立得标签及 Windows 本机麦克风互动。
+
 双人私密网站。日常有菜单、小说、Puzzle 和新闻。她可以点导航角落的兔耳或按 Alt+B 召唤焦糖兔，你可以在后台录入内容、调账和留言。
 
 ## 获取源码
@@ -78,8 +80,9 @@ npm.cmd run dev
 Set-Location 'F:\FUTARI'
 node node_modules/wrangler/bin/wrangler.js d1 migrations apply DB --env production --remote
 .\scripts\publish-workers.ps1 Prepare
-.\scripts\publish-workers.ps1 Web
+node scripts/upload-rabbit-art.mjs --remote
 .\scripts\publish-workers.ps1 Desktop
+.\scripts\publish-workers.ps1 Web
 node scripts/import-epub.mjs 'C:\Users\96116\Downloads\檀香刑 (莫言) (z-library.sk, 1lib.sk, z-lib.sk).epub' --title '檀香刑' --remote
 node scripts/import-epub.mjs 'C:\Users\96116\Downloads\蛊真人错别字修改版4.0 (蛊真人（无足鸟改错）) (z-library.sk, 1lib.sk, z-lib.sk).epub' --title '蛊真人' --remote
 node scripts/upload-desktop.mjs --remote

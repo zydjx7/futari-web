@@ -13,7 +13,7 @@ export function plain(message, status, headers = {}) {
 
 export function secureHeaders(response) {
   const headers = response.headers;
-  headers.set("Cache-Control", "private, no-store");
+  if (!headers.has("Cache-Control")) headers.set("Cache-Control", "private, no-store");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Cross-Origin-Resource-Policy", "same-origin");
