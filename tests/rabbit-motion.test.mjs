@@ -3,9 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import art from "../src/modules/rabbit/art/action-layout.client.js";
+import {pawArc, washPoint, washPose, washJoint} from "../src/modules/rabbit/groom2.client.js";
+import washLayout from "../src/modules/rabbit/art/groom2-layout.client.js";
 import layout from "../src/modules/rabbit/art/layout.client.js";
 import { createPaper } from "../src/modules/rabbit/scenes/paper.client.js";
-import { Puppet, poseCels, readMasks, maskAt } from "../src/modules/rabbit/motion.client.js";
+import { Puppet, poseCels, readMasks, maskAt, washingBeat } from "../src/modules/rabbit/motion.client.js";
 import { GroomPaint, groomDuration, rubbingHands, rubProgress } from "../src/modules/rabbit/groom.client.js";
 
 import { willowShape, willowRestAngle, snackTask, furnitureTask } from "../src/modules/rabbit/stationery.client.js";
@@ -631,6 +633,7 @@ test("连续短腿蹬跃保留衔接的时间余量，终点完整收腿后才�
 });
 
 test("新零嘴与摆件按顺序复用动作", (t) => {
+  t.mock.method(Math,"random",()=>.4);
   for (const [task, first, second] of [
     [snackTask("dandelion"), "sniff", "eat"],
     [snackTask("strawberry"), "eat", "groom"],
@@ -668,15 +671,15 @@ test("120 秒侧睡在第一秒翻到侧面，自然醒经半翻、伸腰、转�
   assert.equal(cel(), "onFlank");
   life.update(119);
   const keys = [], actions = [];
-  for (let i = 0; i < 550 && life.state.kind !== "groom"; i++) {
+  for (let i = 0; i < 550 && life.state.kind !== "groom2"; i++) {
     if (keys.at(-1) !== cel()) keys.push(cel());
     if (actions.at(-1) !== life.state.kind) actions.push(life.state.kind);
     life.update(.01);
   }
   assert.deepEqual(keys.slice(0, 3), ["onFlank", "halfRoll", "stretchLow"]);
-  assert.deepEqual(actions, ["stretch", "turn"]);
-  assert.equal(life.state.kind, "groom");
-  assert.equal(life.face.view, "front");
+  assert.deepEqual(actions, ["stretch"]);
+  assert.equal(life.state.kind, "groom2");
+  assert.equal(life.face.view, "side");
   life.habitat = () => ({ desktop: true });
   life.stay();
   life.begin({ key: "flop" });
@@ -826,4 +829,124 @@ test("自主节奏先活动二至四次再休息，饥饿时可到碗边嗅闻�
   assert.equal(life.state.kind, "tilt");
   assert.equal(life.face.view, "front");
   assert.equal(life.x, .7);
+});
+
+test("刨地每秒交替十余次，两套动作都有可中断的独立原画", t => {
+  const life = world(t);
+  for (const [key,view,age] of [["dig","side",.44],["groom2","side",2.03]]) {
+    life.stay();
+    life.face = {view,dir:-1};
+    life.issue({key});
+    if(key==="dig"){
+      assert.equal(life.state.duration,2.60);
+      for (const [digAngle, prefix] of [[-7.5,"digFar"],[0,"dig"],[7.5,"digNear"]]) {
+        const at=t=>poseCels(life.face,{phase:t/2.6,action:key,digAngle})[1];
+        for(const t of [.75,.87,.97,2.05,2.20])assert.equal(at(t),prefix+"0");
+        for(const start of [.23,1.51]){
+          const frames=Array.from({length:48},(_,i)=>at(start+.001+i*.01));
+          assert.equal(new Set(frames).size,3);
+          for(const cel of frames)assert.ok(cel.startsWith(prefix) && art.extension.hits[cel] && art.extension.hits["coat"+cel]);
+        }
+      }
+      const angle=life.state.digAngle;
+      assert.ok([-7.5,0,7.5].includes(angle));
+      const first=life.face.dir;
+      const origin=[life.x,life.y];
+      for(let i=0;i<205;i++){
+        life.update(.01);
+        assert.equal(life.face.dir,first);
+        assert.equal(life.pose().digAngle,angle);
+        assert.equal(life.pose().turn,null);
+        assert.deepEqual([life.x,life.y],origin);
+      }
+    }else{
+      assert.equal(life.state.duration,4.50);
+      const beat=t=>washingBeat({phase:t/4.50});
+      assert.equal(beat(0).lift,0);
+      assert.equal(beat(.16).lift,1);
+      assert.equal(beat(4.50).lift,0);
+      const peaks=(field,start,end)=>{
+        const times=Array.from({length:Math.round((end-start)*600)+1},(_,i)=>start+i/600);
+        const values=times.map(t=>beat(t)[field]);
+        return times.filter((_,i)=>values[i]>values[i-1] && values[i]>=values[i+1]);
+      };
+      const flicks=peaks("reach",.16,.66);
+      assert.equal(flicks.length,4);
+      for(const [i,t] of flicks.entries())assert.ok(Math.abs(t-(.16+(i+.5)/7.4))<.012);
+      const far=peaks("farReach",.16,.68);
+      assert.equal(far.length,4);
+      far.forEach((t,i)=>assert.ok(Math.abs(t-flicks[i]-.015)<.003));
+      const wipes=peaks("wipe",1.03,3.78);
+      assert.equal(wipes.length,6);
+      for(const [i,t] of [1.17,1.63,2.10,2.50,3.03,3.43].entries()){
+        assert.ok(Math.abs(wipes[i]-t)<1/600);
+        assert.equal(beat(t).wipe,1);
+      }
+      for(const t of [1.35,1.82,2.28,2.70,3.22,3.77])assert.equal(beat(t).wipe,0);
+      assert.ok(beat(2.70).dip>beat(2.28).dip+5);
+      assert.ok(beat(3.77).dip>beat(3.22).dip+5);
+      assert.ok(beat(1.10).outward>0 && beat(1.25).outward<0);
+      assert.deepEqual([.65,.78,3.85,4,4.20].map(t=>beat(t).blink),[0,1,1,0,0]);
+      assert.ok(beat(.72).blink>.4 && beat(.72).blink<.7);
+      assert.ok(beat(3.925).blink>.49 && beat(3.925).blink<.51);
+      assert.equal(beat(1.4).blink,1);
+      for(const dir of [-1,1]){
+        life.stay(); life.face={view:"front",dir}; life.begin({key,dir});
+        assert.equal(life.state.kind,"turn");
+        for(let i=0;i<120 && life.state.kind==="turn";i++)life.update(1/60);
+        assert.deepEqual(life.face,{view:"side",dir});
+        assert.deepEqual(poseCels(life.face,life.pose()),["hopGather","hopGather",0]);
+      }
+      const rig=new Puppet(null,layout,{...art,image:{},extensionImage:{}});
+      for(const [wear,source] of [[null,"hopGather"],["beehat","hopGather"],["bunnyhoodie","coatSide"]]){
+        rig.wear=wear;
+        const [,,w,h]=rig.parts[source], foot=[.62*w,.96*h];
+        const hood=source==="coatSide";
+        for(const near of [false,true]){
+          for(const t of [0,.16,.23,.82,1.17,1.35,2.70,3.77,4.50]){
+            const b=beat(t),pose=washPose(hood,b,w,h);
+            const arc=pawArc(near,hood,b,pose);
+            assert.ok(arc.fore>0 && arc.pad>0);
+            if(!b.lift)assert.equal(arc.bend,0);
+            if(t===1.17)assert.ok(arc.bend>Math.PI/2-.01);
+            assert.ok(Math.abs(arc.pad/arc.length-.31)<.04);
+            const pin=washPoint(...foot,pose);
+            assert.ok(Math.hypot(pin.x-foot[0],pin.y-foot[1])<1e-6);
+          }
+        }
+        for(const phase of [0,.04,.14,.31,.46,.92,1]){
+          const pose={...life.pose(),action:"groom2",phase};
+          const {lift}=washingBeat(pose);
+          const at=washJoint(...foot,w,h,lift);
+          assert.ok(Math.hypot(at.x-foot[0],at.y-foot[1])<1e-8);
+          const left=rig.landmark("head",{view:"side",dir:-1},pose);
+          const right=rig.landmark("head",{view:"side",dir:1},pose);
+          assert.equal(left.x,-right.x);
+          assert.equal(left.y,right.y);
+          const release={...pose,groomRelease:1};
+          assert.equal(washingBeat(release).lift,0);
+          assert.equal(washingBeat(release).dip,0);
+        }
+      }
+      for(const key of ["hopGather","coatSide"]){
+        for(const layer of ["body","near","far","lid","skin"]){
+          const {rect,mask}=washLayout[key][layer];
+          const runs=Buffer.from(mask,"base64");
+          let area=0;
+          for(let i=0;i<runs.length;i+=2)area+=runs[i];
+          assert.equal(area,rect[2]*rect[3]);
+        }
+      }
+
+    }
+    life.update(age);
+    life.issue({key:"pet"});
+    life.update(.16);
+    assert.ok(life.pose().groomRelease > 0);
+    life.update(.2);
+    assert.notEqual(life.state.kind,key);
+  }
+  assert.deepEqual(furnitureTask("lacebed",0,()=>0),{key:"dig",follow:"loaf"});
+  assert.equal(furnitureTask("cage",2),"nibble");
+  assert.deepEqual(furnitureTask("tent",2),{key:"dig",follow:"loaf"});
 });

@@ -59,6 +59,9 @@ test("日常壳仅加载召唤器，场景与新图集私有，多朝向定稿�
     "art/stationery.webp",
     "art/snow-field.webp",
     "art/snow-foreground.webp",
+    "art/wardrobe-actions.webp",
+    "groom2.client.js",
+    "art/groom2-layout.client.js",
     "scenes/snow.js",
     "layout.js"
   ]) {
@@ -71,7 +74,7 @@ test("日常壳仅加载召唤器，场景与新图集私有，多朝向定稿�
   for (const [name, digest] of [
     ["art/caramel.webp", "894a978e118d33b6d5acb196890251f866f1cd3462db5d163fdb4fd7cce63b0b"],
     ["art/actions.webp", "a539e711c7ca38d8f73ad3b07ff08013c780d34dd727c6ba255180657aa1fea7"],
-    ["action-layout.js", "83c777acabeae341ff93e672adbd47e556e0eeabc97b3707a33e785275beaa10"]
+    ["action-layout.js", "e47837dda80d32d116420acca2eec515318cd994465d741d96fb6eca06fa8a49"]
   ]) {
     const response = await get("/app/rabbit/" + name);
     assert.equal(response.status, 200);
@@ -177,4 +180,15 @@ test("三种新零食可投喂，三个窝互换且可收回", async () => {
   }
   assert.equal((await post("/api/rabbit/place",{item:"knitbed",placed:"0"})).status,204);
   assert.deepEqual((await room()).placed,[]);
+});
+
+test("穿戴互斥独立于窝位，收帽子时保留帐篷和兔笼", async () => {
+  await adjust(160);
+  for(const item of ["bunnyhoodie","beehat","lacebed","tent","cage"]) {
+    assert.equal((await post("/api/rabbit/buy",{item,request_id:randomUUID()})).status,200);
+    assert.equal((await post("/api/rabbit/place",{item})).status,204);
+  }
+  assert.deepEqual((await room()).placed.sort(),["beehat","cage","lacebed","tent"]);
+  assert.equal((await post("/api/rabbit/place",{item:"beehat",placed:"0"})).status,204);
+  assert.deepEqual((await room()).placed.sort(),["cage","lacebed","tent"]);
 });

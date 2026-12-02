@@ -6,7 +6,7 @@ import {
   verify,
   createHash,
 } from "node:crypto";
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -14,14 +14,15 @@ import { zipSync } from "fflate";
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const { values: v } = parseArgs({
   options: Object.fromEntries(
-    ["init-key", "local", "remote", "dry-run", "version", "notes"].map((k) => [
+    ["init-key", "local", "remote", "dry-run", "version", "notes", "min-app-version"].map((k) => [
       k,
-      { type: ["version", "notes"].includes(k) ? "string" : "boolean" },
+      { type: ["version", "notes", "min-app-version"].includes(k) ? "string" : "boolean" },
     ]),
   ),
 });
+const desktop = existsSync("desktop/src-tauri/src/updater.rs") ? "desktop" : "desktop-app/desktop";
 const keyFile = ".update-signing-key.pem",
-  pubFile = "desktop-app/desktop/src-tauri/update-public-key.bin";
+  pubFile = desktop + "/src-tauri/update-public-key.bin";
 if (v["init-key"]) {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   writeFileSync(keyFile, privateKey.export({ format: "pem", type: "pkcs8" }), {
@@ -38,6 +39,11 @@ if ([v.local, v.remote, v["dry-run"]].filter(Boolean).length !== 1)
 const version = v.version || (v["dry-run"] ? "local-preview" : "");
 if (!/^[0-9A-Za-z_-][0-9A-Za-z._-]{0,39}$/.test(version))
   throw Error("需要有效的 --version");
+const minAppVersion = v["min-app-version"] ??
+  readFileSync(desktop + "/src-tauri/src/updater.rs", "utf8")
+    .match(/^\s*const UI_GENERATION:\s*&str\s*=\s*"([^"]+)";/m)?.[1];
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(minAppVersion ?? ""))
+  throw Error("最低桌宠版本须为有效的主版本.次版本.修订号");
 const key = createPrivateKey(readFileSync(keyFile));
 if (
   !createPublicKey(key)
@@ -46,7 +52,7 @@ if (
     .equals(readFileSync(pubFile))
 )
   throw Error("签名密钥与客户端公钥不匹配");
-execFileSync(process.execPath, ["desktop-app/desktop/scripts/prepare.mjs"], {
+execFileSync(process.execPath, [desktop + "/scripts/prepare.mjs"], {
   stdio: "inherit",
 });
 const files = {};
@@ -59,8 +65,8 @@ function collect(dir, prefix = "") {
       files[name] = readFileSync(path);
   }
 }
-collect("desktop-app/desktop/build/ui");
-files["catalog.json"] = readFileSync("desktop-app/desktop/src-tauri/catalog.json");
+collect(desktop + "/build/ui");
+files["catalog.json"] = readFileSync(desktop + "/src-tauri/catalog.json");
 const bytes = zipSync(files),
   signature = sign(null, bytes, key);
 if (
@@ -70,8 +76,7 @@ if (
   throw Error("资源包校验失败");
 const ui = {
   version,
-  minAppVersion: JSON.parse(readFileSync("desktop-app/desktop/src-tauri/tauri.conf.json"))
-    .version,
+  minAppVersion,
   sha256: createHash("sha256").update(bytes).digest("hex"),
   size: bytes.length,
   signature: signature.toString("base64"),

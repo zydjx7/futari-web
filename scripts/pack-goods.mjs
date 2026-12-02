@@ -9,8 +9,8 @@ execFileSync(
 from pathlib import Path
 from PIL import Image
 folder = Path("outputs/绘本兔窝/新道具单图")
-atlas = Image.new("RGBA", (1024, 768))
-for index, name in enumerate("dandelion apple strawberry applewood bell toastbed knitbed mat teaset lantern".split()):
+atlas = Image.new("RGBA", (1024, 1024))
+for index, name in enumerate("dandelion apple strawberry applewood bell toastbed knitbed mat teaset lantern bunnyhoodie beehat lacebed tent cage".split()):
     with Image.open(folder / (name + ".png")) as source:
         icon = source.convert("RGBA")
         if icon.getchannel("A").getextrema() != (0, 255):

@@ -141,6 +141,14 @@ test("desktop bridge • role, cloud wallet, idempotency, mail, session revocati
   }
   assert.equal((await call("atmosphere", { token, body: { atmosphere: "fog" } })).status, 400);
   assert.equal((await bridgeRequest("atmosphere", { ...bearer, Origin: "https://test.invalid" }, '{"atmosphere":"day"}')).status, 403);
+  await DB.prepare("INSERT INTO wallet_entries(kind,idempotency_key,delta,note) VALUES('adjustment','wardrobe-test',130,'')").run();
+  for (const item of ["bunnyhoodie","beehat","lacebed","tent","cage"]) {
+    assert.equal((await call("buy",{token,body:{item,request_id:randomUUID()}})).status,200);
+    assert.equal((await webRabbit("place",{method:"POST",body:new URLSearchParams({item})})).status,204);
+  }
+  assert.deepEqual((await state()).placed.sort(),["ball","beehat","cage","lacebed","tent"]);
+  assert.equal((await call("place",{token,body:{item:"bunnyhoodie",placed:true}})).status,200);
+  assert.deepEqual((await (await webpage("state")).json()).placed.sort(),["ball","bunnyhoodie","cage","lacebed","tent"]);
   const pixels = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAtAAAALQAQAAAACRLHoxAAAAVUlEQVR42u3BAQEAAACCIP+vbkhAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8Gj/8AAB3Rn5DAAAAABJRU5ErkJggg==",
     "base64",

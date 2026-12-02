@@ -4,6 +4,8 @@ import nameEditor from "./name-editor.client.js";
 import downloadCard from "./download-card.client.js";
 import drawers from "./drawers.client.js";
 import scene from "./scene.client.js";
+import sideWash from "./groom2.client.js";
+import washLayout from "./art/groom2-layout.client.js";
 import motion from "./motion.client.js";
 import groom from "./groom.client.js";
 import groomBridge from "./groom-bridge.client.js";
@@ -27,6 +29,8 @@ const scripts = {
   "drawers.js": drawers,
   "download-card.js": downloadCard,
   "scene.js": scene,
+  "groom2.client.js": sideWash,
+  "art/groom2-layout.client.js": washLayout,
   "motion.js": motion,
   "groom.client.js": groom,
   "groom-bridge.client.js": groomBridge,
@@ -43,6 +47,7 @@ const scripts = {
   "scenes/snow.js": snowPack
 };
 const images = {
+  "art/wardrobe-actions.webp": () => import("./art/wardrobe-actions.webp"),
   "art/goods.webp": () => import("./art/goods.webp"),
   "art/caramel.webp": () => import("./art/caramel.webp"),
   "art/actions.webp": () => import("./art/actions.webp"),

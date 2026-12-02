@@ -1,4 +1,4 @@
-import { clamp, ease, groomDuration } from "./motion.js";
+import { clamp, ease, groomDuration, digDuration, washDuration } from "./motion.js";
 
 const rand = (lo, hi) => lo + Math.random() * (hi - lo);
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
@@ -6,7 +6,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const same = (a, b) => a.view === b.view && (a.view !== "side" || a.dir === b.dir);
 const sleep = new Set(["loaf", "sploot", "flop"]);
 const stretchChance = { loaf: .30, sploot: .65, flop: .80 };
-const flank = new Set(["sniff", "sploot", "stretch", "flop", "nudge"]);
+const flank = new Set(["sniff", "sploot", "stretch", "flop", "nudge", "dig", "groom2"]);
 const durations = {
   peek: 2.46,
   pet: 2.25,
@@ -17,9 +17,12 @@ const durations = {
   sniff: 2.3,
   stand: 3.50,
   groom: groomDuration,
+  groom2: washDuration,
+  dig: digDuration,
   stretch: 3.6,
   nudge: 2.1,
   alert: 1.65,
+  startle: 1.25,
   tilt: 2.4
 };
 const standDrop = .37;
@@ -122,7 +125,7 @@ export class RabbitLife {
       if (!["turn", "hop", "eat", "tunnel"].includes(s.kind) && s.release == null) {
         s.release = s.age;
         if (s.kind === "stand") s.releaseTime = Math.max(.12,standDrop*standLevel(s.age));
-        if (s.kind === "groom") s.releaseTime = .32;
+        if (["groom","groom2","dig"].includes(s.kind)) s.releaseTime = .32;
       }
     }
   }
@@ -160,14 +163,16 @@ export class RabbitLife {
         : this.habitat?.(false)?.desktop ? rand(90, 180) : rand(60, 150);
       this.state = { kind: next, age: 0, duration };
       this.restBias = null;
-    } else if (Object.hasOwn(durations, next)) {
-      if (next === "alert") {
+    } else if (Object.prototype.hasOwnProperty.call(durations, next)) {
+      if (next === "alert" || next === "startle") {
         this.calm = clamp(this.calm - .35);
         this.waryUntil = this.clock + 25;
       }
       if (next === "eat") this.calm = clamp(this.calm + .18);
-      if (["groom", "eat", "nudge", "tunnel"].includes(next)) this.restBias = next;
+      if (["groom", "groom2", "eat", "nudge", "tunnel"].includes(next))
+        this.restBias = next === "groom2" ? "groom" : next;
       this.state = { kind: next, age: 0, duration: next === "sniff" && this.follow === "eat" ? .8 : durations[next] };
+      if (next === "dig") this.state.digAngle = pick([-7.5, 0, 7.5]);
     }
     else this.stay();
   }
@@ -227,7 +232,8 @@ export class RabbitLife {
       const rest = pick(rests);
       const spot = rest === "sploot" ? env.mat || env.bed : rest === "loaf" ? env.quietSpot || env.bed : env.bed;
       const nap = { key: rest, autoRest: true };
-      this.begin(spot ? { ...spot, after: nap } : nap);
+      const after = spot && (spot === env.bed || spot === env.mat) && Math.random()<.25 ? {key:"dig",follow:rest} : nap;
+      this.begin(spot ? { ...spot, after } : nap);
       return;
     }
     this.activeLeft--;
@@ -238,8 +244,8 @@ export class RabbitLife {
     let route = this.pack.wander(this.autoIndex++, this.x);
     if (sleep.has(route.key)) route = { key: "sniff" };
     if (sleep.has(route.after) || route.after === "rest") route = { ...route, after: "sniff" };
-    this.begin(pick([route, { key: "groom" }, { key: "stand" }, { key: "tilt" },
-      env.ball, env.tunnel, env.applewood, env.bowl].filter(Boolean)));
+    this.begin(pick([route, { key: pick(["groom","groom2"]) }, { key:"dig" }, { key: "stand" }, { key: "tilt" },
+      env.shelter, env.ball, env.tunnel, env.applewood, env.bowl].filter(Boolean)));
   }
   update(dt) {
     this.clock += dt;
@@ -271,7 +277,7 @@ export class RabbitLife {
       this.state = {kind:"turn", from:this.face, to:{view:"side",dir:-1}, waking:true, melt, age:0, duration:0.48};
     } else {
       this.state = {kind:"stretch", fromRest:s.kind, age:0, duration:durations.stretch};
-      if (s.kind === "flop" && Math.random() < .75) this.follow = "groom";
+      if (s.kind === "flop" && Math.random() < .75) this.follow = pick(["groom","groom2"]);
     }
   }
   advance(dt) {
@@ -333,7 +339,7 @@ export class RabbitLife {
       this.begin({ key: "flop", autoRest: true });
     else if (s.kind === "savor" && s.strokes >= 2 && this.calm >= .65 && Math.random() < .80)
       this.begin({ key: "loaf" });
-    else if (s.kind === "landed" && Math.random() < .50) this.begin({ key: "groom" });
+    else if (s.kind === "landed" && Math.random() < .50) this.begin({ key: pick(["groom","groom2"]) });
     else if (this.follow === "apple-heart") {this.earAt=this.appleHeartAt=this.clock;this.stay();}
     else if (this.follow) this.begin({key:this.follow});
     else if (s.kind === "nudge") this.begin({ key: "tilt" });
@@ -444,6 +450,13 @@ export class RabbitLife {
       p.push = s.kind === "nudge" ? ease(0.22, 0.44, t) * (1 - ease(0.5, 0.68, t)) * weight : 0;
       p.noseDown = weight;
       p.sniff = 2.1 * Math.sin(s.age * 30) * weight;
+    } else if (s.kind === "startle") {
+      // Keep the feet anchored; reuse the alert face as the rabbit recoils and settles.
+      const age = s.release ?? s.age;
+      p.action = "alert";
+      p.weight = ease(0,.12,age)*(1-ease(.65,1.25,age))*release;
+      p.height = .085*pulse(.09,.43,age)*release;
+      p.squash = (.045*pulse(0,.13,age)+.032*pulse(.39,.59,age))*release;
     } else if (s.kind === "listen") {
       const age=s.age;
       const listen=ease(0,.28,age)*(1-.07*ease(1.43,1.60,age))*(1-ease(1.60,2.10,age))*release;
@@ -460,13 +473,18 @@ export class RabbitLife {
         +.024*pulse(3.30,3.50,age))*release;
       p.tilt=3.8*Math.sin(s.age*2.6)*ease(.55,1,rise);
     }
-    else if (s.kind === "groom") {
+    else if (["groom","groom2","dig"].includes(s.kind)) {
       // Eyelids and the moving ear are painted into the keys. On interruption release
       // the exact stroke that was on screen without advancing to another expression.
       if (s.release != null) p.phase = clamp(s.release / s.duration);
+      if (s.kind === "dig") p.digAngle = s.digAngle;
       p.groomRelease = 1 - release;
+      if(s.kind==="groom2"){
+        p.ear=0;
+        p.blink=0;
+      }
       const age=s.release ?? s.age;
-      p.squash=(.024*pulse(0,.23,age)-.011*pulse(.27,.48,age)
+      p.squash=s.kind==="groom2" ? 0 : (.024*pulse(0,.23,age)-.011*pulse(.27,.48,age)
         +.017*pulse(5.64,5.89,age))*release;
     } else if (s.kind === "flop") {
       p.phase = entryT;

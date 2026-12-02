@@ -127,7 +127,7 @@ export async function mountRoom(dialog, signal, onName) {
     return res.status === 204 ? null : res.json();
   }
   function clock() {
-    scene?.decorate(home?.placed || [], home?.atmosphere || "auto", Boolean(home?.inventory?.bed || home?.inventory?.toastbed || home?.inventory?.knitbed), home?.satiety ?? 70);
+    scene?.decorate(home?.placed || [], home?.atmosphere || "auto", Boolean(home?.inventory?.bed || home?.inventory?.toastbed || home?.inventory?.knitbed || home?.inventory?.lacebed), home?.satiety ?? 70, home?.shop);
   }
   async function applyScene() {
     if (!scene || !home || wanted === home.scene) return;
@@ -296,7 +296,7 @@ export async function mountRoom(dialog, signal, onName) {
       if (action === "buy") detail = null;
       await refresh();
       message(
-        action === "buy" ? "已放进小篮子。" : action === "place" ? home.placed.includes(item) ? "在窝里摆好了。" : "已收进小篮子。" : "它把这一口收下了。"
+        action === "buy" ? "已放进小篮子。" : action === "place" ? home.placed.includes(item) ? home.shop[item]?.category === "wearable" ? "它穿戴好了。" : "在窝里摆好了。" : "已收进小篮子。" : "它把这一口收下了。"
       );
     } catch (e) {
       if (signal.aborted) return;

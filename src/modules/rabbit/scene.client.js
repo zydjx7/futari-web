@@ -4,7 +4,7 @@ import { Puppet, clamp, foreContact, poseCels } from "./motion.js";
 import { RabbitLife } from "./movement.js";
 import { createPaper, packs } from "./packs.js";
 import { bowl, tunnelBack, tunnelFront, tunnelPlacement, nightLight } from "./props.js";
-import { paintIcon, furnishingSize, furnitureTask, snackTask, drawFurnishing, petals, paintWillow, willowShape, willowRestAngle } from "./stationery.js";
+import { paintIcon, isWearable, shelterTrip, shelterPlacement, drawTentRim, furnishingSize, furnitureTask, snackTask, drawFurnishing, petals, paintWillow, willowShape, willowRestAngle } from "./stationery.js";
 import { daylight, lightWash, nightFigure, nightPrint } from "./light.js";
 
 async function texture(name, signal) {
@@ -77,11 +77,11 @@ function heart(c, x, y, s, p) {
   c.restore();
 }
 export async function createScene(canvas, signal, onPick, onFrame) {
-  const [atlas, icons, paper, actions] = await Promise.all(
-    ["caramel", "stationery", "paper", "actions"].map((name) => texture(name, signal))
+  const [atlas, icons, paper, actions, extensionImage] = await Promise.all(
+    ["caramel", "stationery", "paper", "actions", "wardrobe-actions"].map((name) => texture(name, signal))
   );
   signal.throwIfAborted();
-  const puppet = new Puppet(atlas, art, { ...actionArt, image: actions }),
+  const puppet = new Puppet(atlas, art, { ...actionArt, image: actions, extensionImage }),
     ctx = canvas.getContext("2d");
   const swatch = document.createElement("canvas");
   swatch.width = paper.width;
@@ -146,10 +146,11 @@ export async function createScene(canvas, signal, onPick, onFrame) {
     return [0.07 + clearance, 0.93 - clearance];
   }
   function layout() {
+    puppet.snow = pack.id === "snow";
     things = [];
     const unit = Math.min(w, h * 1.45) * pack.propScale;
     for (const [anchor, [x, z]] of Object.entries(pack.props)) {
-      const name = anchor === "bed" ? (decoration.placed.find(id=>["toastbed","knitbed"].includes(id)) || "bed")
+      const name = anchor === "bed" ? (decoration.placed.find(id=>["toastbed","knitbed","lacebed"].includes(id)) || "bed")
         : anchor === "lamp" && decoration.placed.includes("lantern") ? "lantern" : anchor;
       if (name !== "lamp" && !decoration.placed.includes(name)) continue;
       if (name === "lantern" && decoration.light === "day") continue;
@@ -172,7 +173,7 @@ export async function createScene(canvas, signal, onPick, onFrame) {
       if (name === "ball" && w) ballX = clamp(ballX ?? x, ...ballRange(width, z));
       things.push({
         name,
-        z: ["bed","mat","toastbed","knitbed"].includes(name) ? z - 0.155 : z,
+        z: ["tent","cage","bed","mat","toastbed","knitbed","lacebed"].includes(name) ? z - 0.155 : z,
         x: left ?? (name === "ball" ? (ballX ?? x) : x) * w - width / 2,
         y: bottom - height,
         w: width,
@@ -219,7 +220,7 @@ export async function createScene(canvas, signal, onPick, onFrame) {
     return { key: "go", x, y, after: { key: "nudge", dir } };
   }
   life.habitat = (routes = true) => {
-    const bed = things.find((o) => ["bed","toastbed","knitbed"].includes(o.name));
+    const bed = things.find((o) => ["bed","toastbed","knitbed","lacebed"].includes(o.name));
     const mat = things.find(o => o.name === "mat");
     const quiet = things.find(o => ["teaset", "lamp", "lantern"].includes(o.name));
     const log = things.find(o => o.name === "tunnel");
@@ -227,12 +228,13 @@ export async function createScene(canvas, signal, onPick, onFrame) {
     const [bx, by] = pack.props.bowl;
     return {
       desktop: false, satiety: decoration.satiety ?? 70,
+      shelter: routes && shelterTrip(things, life.autoIndex, w, h),
       mat: mat && { key: "go", x: (mat.x + mat.w / 2) / w, y: (mat.y + mat.h * .72) / h },
       quietSpot: quiet && { key: "go", x: (quiet.x + quiet.w * .94) / w, y: quiet.base / h - .012 },
       tunnel: log && { key: "go", x: (log.x + log.w * .348) / w, y: log.base / h + .04, after: "tunnel" },
       applewood: wood && {key:"go",x:(wood.x+wood.w*.5)/w,y:wood.base/h,after:{key:"sniff",follow:"nibble"}},
       ball: routes && ballTrip(),
-      bed: bed && { key: "go", x: pack.props.bed[0], y: bed.base / h - 0.008 },
+      bed: bed && { key: "go", x: pack.props.bed[0], y: bed.name === "lacebed" ? (bed.y+bed.h*.72)/h : bed.base/h-.008 },
       bowl: things.some(o => o.name === "bowl") && { key: "go", x: bx + 0.065, y: by - 0.012, after: { key: "sniff", dir: -1 } },
       ownsBed: decoration.ownsBed || Boolean(bed),
       night: decoration.light === "night"
@@ -302,9 +304,10 @@ export async function createScene(canvas, signal, onPick, onFrame) {
     if (!w || !h || signal.aborted) return;
     ctx.clearRect(0, 0, w, h);
     const p = life.pose(), log = things.find((o) => o.name === "tunnel");
-    const { x, ground, size, z } = tunnelPlacement(
+    let { x, ground, size, z } = tunnelPlacement(
       log, life.x * w, life.y * h, pack.size(w, h, life.x, life.y), life.y, p
     );
+    ({ground,size} = shelterPlacement(things,x,ground,size));
     p.brace = (Math.abs(p.foreSlip) * w * 220) / size;
     advanceBall(p);
     const base = ground - size * p.height;
@@ -356,6 +359,7 @@ export async function createScene(canvas, signal, onPick, onFrame) {
         size * 0.17 * Math.max(0.12, 1 - life.state.age / 2.8)
       );
     if(meal==="dandelion" && life.state.kind==="eat") petals(ctx,mx,my,size,life.state.age);
+    drawTentRim(ctx,icons,things,x,ground,decoration.light);
     heart(ctx, x, base, size, p);
     for (const o of layers) if (o.z > z) groundThing(ctx, o);
     pack.after?.(ctx, w, h, life.clock);
@@ -561,7 +565,8 @@ export async function createScene(canvas, signal, onPick, onFrame) {
         sideHead = puppet.landmark("head", face, p)
           ? probe("head")
           : visible(0.38 * dir, 0.25) || visible(0.32 * dir, 0.44);
-      if (["groom", "stand", "alert", "tilt"].includes(action) && head) return action;
+      if (action === "groom2" && face.view === "side" && sideHead) return action;
+      if (["dig", "groom", "stand", "alert", "tilt"].includes(action) && head) return action;
       if (action === "sniff" && (sideHead || (face.view === "front" && head))) return "sniff";
       if (
         ["flop", "sploot", "stretch"].includes(action) &&
@@ -597,7 +602,12 @@ export async function createScene(canvas, signal, onPick, onFrame) {
       obj.touched=life.clock;
       const visit=furnishingVisits.get(key) || 0;
       furnishingVisits.set(key,visit+1);
-      life.go((obj.x+obj.w*(key==="teaset" ? .94 : .5))/w,obj.base/h-.012,furnitureTask(key,visit));
+      const shelter = shelterTrip([obj],visit,w,h);
+      if (shelter) life.issue(shelter);
+      else {
+        const y = key==="lacebed" ? (obj.y+obj.h*.72)/h : obj.base/h-.012;
+        life.go((obj.x+obj.w*(key==="teaset" ? .94 : .5))/w,y,furnitureTask(key,visit));
+      }
       wake();return true;
     }
     if (key === "tunnel" || key === "bed") {
@@ -607,7 +617,7 @@ export async function createScene(canvas, signal, onPick, onFrame) {
       life.go(
         key === "tunnel" ? (log.x + log.w * 0.348) / w : x,
         key === "tunnel" ? y + 0.04 : y - 0.008,
-        key === "tunnel" ? "tunnel" : ["sploot", "flop", "loaf"][bedVisits++ % 3]
+        key === "tunnel" ? "tunnel" : furnitureTask("bed",bedVisits++)
       );
     } else if (key === "ball" || key === "nudge") {
       const trip = ballTrip();
@@ -782,6 +792,7 @@ export async function createScene(canvas, signal, onPick, onFrame) {
       pack.dispose?.();
       atlas.removeAttribute("src");
       actions.removeAttribute("src");
+      extensionImage.removeAttribute("src");
       icons.removeAttribute("src");
       canvas.width = canvas.height = 1;
     },
@@ -849,7 +860,10 @@ export async function createScene(canvas, signal, onPick, onFrame) {
       if (!figure || occupied()) return false;
       if (moment === "tunnel") return act("tunnel");
       if (moment === "stump") life.go(0.293, 0.823, "peek", "hop");
-      else if (moment === "nap") life.go(0.66, 0.775, "loaf");
+      else if (moment === "nap") {
+    const [x,y]=pack.props?.lamp || [.66,.775];
+    life.go(x-.06,y+.055,"loaf");
+  }
       else if (moment === "nudge") return act("ball");
       else if (moment === "leap") life.go(life.x > 0.5 ? 0.28 : 0.73, life.y);
       else {
@@ -859,7 +873,7 @@ export async function createScene(canvas, signal, onPick, onFrame) {
           chew: "nibble",
           sniff: "sniff",
           stand: "stand",
-          groom: "groom",
+          groom: "groom", dig: "dig", groom2: "groom2",
           loaf: "loaf",
           sploot: "sploot",
           stretch: "stretch",
@@ -901,7 +915,8 @@ export async function createScene(canvas, signal, onPick, onFrame) {
         if (loading === job) loading = null;
       }
     },
-    decorate(placed, mode, ownsBed = placed.includes("bed"), satiety = 70) {
+    decorate(placed, mode, ownsBed = placed.includes("bed"), satiety = 70, shop) {
+      puppet.wear = placed.find(id => shop ? shop[id]?.category === "wearable" : isWearable(id));
       decoration = { placed, light: daylight(mode), ownsBed, satiety };
       layout();
       draw();
