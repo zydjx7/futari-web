@@ -1,8 +1,8 @@
 # FUTARI
 
-桌宠壳 **0.2.12** 配套签名热更新 **2026.12.02.2**。已有 0.2.8–0.2.11 可在云端模式检查更新。本机模式支持从 GitHub 检查更新的起点是 macOS 0.2.9、Windows 0.2.11。升级安装包可使用原生四槽位本地穿戴、Binky 拍立得标签及 Windows 本机麦克风互动。
+桌宠壳 **0.2.13** 配套签名热更新 **2026.12.08.1**。已有 0.2.8–0.2.12 可在云端模式检查更新（本机模式支持从 GitHub 检查更新的起点是 macOS 0.2.9、Windows 0.2.11），热更新直接获得桃绒兔耳窝、新版甩手洗大脸微笑长斜线闭眼与站立平滑边缘；升级 0.2.13 安装包可解锁兔窝右键常睡、仰躺抱爪睡、团身闭眼睡及日光书房（日/夕阳/夜三时段水彩场景）。
 
-双人私密网站。日常有菜单、小说、Puzzle 和新闻。她可以点导航角落的兔耳或按 Alt+B 召唤焦糖兔，你可以在后台录入内容、调账和留言。
+双人私密网站。日常有菜单、小说、Puzzle 和新闻。她可以点导航角落的兔耳或按 Alt+B 召唤焦糖兔，你可以在后台录入内容、调账和留言。[整站定稿](./outputs/双人私密网站-V1设计书.md)
 
 ## 获取源码
 
@@ -62,15 +62,19 @@ npm.cmd run dev
 
 最后，各自在常用浏览器关闭页面再打开，核对仍用原身份进入。要验证退出，只在其中一台设备点「退出登录」。该设备下次进入时显示锁屏，另一台设备仍能使用。
 
-### Windows 与 macOS 桌宠
+### macOS 桌宠出包
 
-[FUTARI 桌面应用](https://github.com/zydjx7/futari-desktop) 维护两端原生程序。[版本下载](https://github.com/zydjx7/futari-desktop/releases/latest) 提供已构建的平台压缩包。主站负责网页兔窝、云端接口和受权限保护的下载入口。
+1. 在 Mac 项目根目录使用 Node 24、Rust stable（rustup）和 Xcode Command Line Tools。首次安装编译工具可运行 `xcode-select --install`。执行 `npm ci`，再运行 `bash desktop/scripts/build-macos.sh --universal`。省略参数会构建本机架构，也可传 `aarch64-apple-darwin` 或 `x86_64-apple-darwin`。输出为 `desktop/dist/FUTARI-Desktop-macOS.zip`。
+2. 也可将项目源码放在自己的私有 GitHub 仓库，在 Actions → FUTARI Desktop macOS → Run workflow 启动。默认托管 macos-15。GitHub 于 2026-11-02 退役托管 macos-14，已有 Sonoma 自托管 runner 可添加 macos-14 标签并选择 self-hosted-macos-14。成功后在 Artifacts 下载并解开 GitHub 外层归档，取出同名的内层应用 ZIP，放入 Windows 项目的 desktop/dist。工作流只构建、测试和保存产物。[GitHub 公告](https://github.com/actions/runner-images/issues/13518)
+3. 在 Mac 解压后打开应用。在编辑器中输入时点兔子，核对输入焦点、两耳之间的鼠标穿透、拖拽、菜单栏。在编辑器内按 ⌥J 循环切换兔子层级，按 ⌥K 切换壁纸，检查输入焦点是否仍在编辑器。切到桌面检查雪景，连接外屏检查程序坞上沿，合盖或锁屏一段时间再检查陪伴累计。手账「风景册」可打开用户场景目录并刷新。云端模式依赖专用 Worker 上线。
 
-修改网站无需下载桌面源码。运行桌面接口测试或签发桌宠 UI 更新前，先执行 `git submodule update --init desktop-app`，取得网站关联的桌面版本。独立应用的构建说明在该仓库首页。
+若从 Windows 复制源码后脚本缺少可执行位，在 Mac 项目根目录执行 `chmod +x desktop/scripts/build-macos.sh`，随后可直接运行 `./desktop/scripts/build-macos.sh --universal`。
 
 ### 本地兔窝下载验收
 
-将所需平台的发行 ZIP 放入网站项目的 `desktop/dist/`，再执行 `node scripts/upload-desktop.mjs --local` 和 `npm run dev`。用她的身份打开兔窝 → 风景册，底部显示已经上传的平台包。Windows 上保持本地站运行，另一个终端运行 `node scripts/check-desktop-download.mjs` 可在 Edge 复验授权、ZIP 完整性并生成截图。
+本地 Wrangler 启动时会把 `src/modules/rabbit/art/*.webp` 同步到本地 R2。图集变更后也可运行 `node scripts/upload-rabbit-art.mjs --local`。使用 `--dry-run` 可预览对象名与字节数。
+
+在项目根目录执行 `./desktop/scripts/build.ps1`，再执行 `node scripts/upload-desktop.mjs --local` 和 `npm run dev`。用她的身份打开兔窝 → 风景册，底部显示已经上传的平台包。Windows 上保持本地站运行，另一个终端运行 `node scripts/check-desktop-download.mjs` 可在 Edge 复验授权、ZIP 完整性并生成截图。
 
 ### 正式上线命令清单（由站主执行）
 
@@ -81,8 +85,8 @@ Set-Location 'F:\FUTARI'
 node node_modules/wrangler/bin/wrangler.js d1 migrations apply DB --env production --remote
 .\scripts\publish-workers.ps1 Prepare
 node scripts/upload-rabbit-art.mjs --remote
-.\scripts\publish-workers.ps1 Desktop
 .\scripts\publish-workers.ps1 Web
+.\scripts\publish-workers.ps1 Desktop
 node scripts/import-epub.mjs 'C:\Users\96116\Downloads\檀香刑 (莫言) (z-library.sk, 1lib.sk, z-lib.sk).epub' --title '檀香刑' --remote
 node scripts/import-epub.mjs 'C:\Users\96116\Downloads\蛊真人错别字修改版4.0 (蛊真人（无足鸟改错）) (z-library.sk, 1lib.sk, z-lib.sk).epub' --title '蛊真人' --remote
 node scripts/upload-desktop.mjs --remote

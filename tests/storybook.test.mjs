@@ -74,8 +74,8 @@ test("日常壳仅加载召唤器，场景与新图集私有，多朝向定稿�
   // Pin the accepted paintings and the contact-paint bank served with them.
   for (const [name, digest] of [
     ["art/caramel.webp", "894a978e118d33b6d5acb196890251f866f1cd3462db5d163fdb4fd7cce63b0b"],
-    ["art/actions.webp", "a539e711c7ca38d8f73ad3b07ff08013c780d34dd727c6ba255180657aa1fea7"],
-    ["action-layout.js", "e47837dda80d32d116420acca2eec515318cd994465d741d96fb6eca06fa8a49"]
+    ["art/actions.webp", "650a401fcc2be3a56a6834c605a13b0115a20c469ac6a354b7239c6bc3213c55"],
+    ["action-layout.js", "fdb50bbaf4a59b23501f024347679678a4a9f5966e95a474bf2e25de025effbb"]
   ]) {
     const response = await get("/app/rabbit/" + name);
     assert.equal(response.status, 200);

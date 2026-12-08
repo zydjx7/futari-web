@@ -370,6 +370,12 @@ test("两脚站岗经独立窄脚半起身，停稳张望两秒半，中断沿�
   }
   assert.deepEqual(sequence,[null,"standHalf","stand","standHalf",null]);
   assert.ok(art.layers.pieces.standHalf.length>0);
+  // The exact midpoint draws the packed half-rise directly on either pass.
+  const rig=new Puppet(null,{parts:{},hits:{}},art), painted=[];
+  rig.part=(_,name)=>painted.push(name);
+  rig.paint({save(){},restore(){},transform(){}},{view:"front",dir:-1},
+    {...life.pose(),action:"stand",phase:.5,standRise:.5});
+  assert.deepEqual(painted,["standHalf"]);
   assert.equal(art.frames.stand.height,270);
   for(const at of [.17,.51,1.52,3.46]){
     life.stay();life.issue({key:"stand"});life.update(at);
@@ -636,7 +642,7 @@ test("新零嘴与摆件按顺序复用动作", (t) => {
   t.mock.method(Math,"random",()=>.4);
   for (const [task, first, second] of [
     [snackTask("dandelion"), "sniff", "eat"],
-    [snackTask("strawberry"), "eat", "groom"],
+    [snackTask("strawberry"), "eat", "groom2"],
     [furnitureTask("applewood", 0), "sniff", "nibble"],
     [furnitureTask("bell", 1), "alert", "tilt"],
   ]) {
@@ -704,7 +710,9 @@ test("受惊与落地冷却只限制自主侧睡，落地先停足一秒", t => 
       life.update(.99);
       assert.equal(life.state.kind, "landed");
       life.update(.011);
-      assert.equal(life.state.kind, "groom");
+      assert.equal(life.state.next, "groom2");
+      life.update(.6);
+      assert.equal(life.state.kind, "groom2");
     }
     life.stay();
     life.calm = 1;
